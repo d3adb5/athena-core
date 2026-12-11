@@ -2335,7 +2335,7 @@ bool LiGetCurrentHostDisplayHdrMode(void) {
 }
 
 bool LiGetHdrMetadata(PSS_HDR_METADATA metadata) {
-    if (!IS_SUNSHINE() || !hdrEnabled) {
+    if (metadata == NULL || !IS_SUNSHINE() || !hdrEnabled) {
         return false;
     }
 
