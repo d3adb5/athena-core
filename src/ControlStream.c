@@ -330,8 +330,15 @@ static bool supportsIdrFrameRequest;
 #define LOSS_REPORT_INTERVAL_MS 50
 #define PERIODIC_PING_INTERVAL_MS 100
 
+// Ares stream pause (LiSetStreamPaused): message type and, while paused, the ping interval (0 = as usual)
+#define ARES_STREAM_PAUSE_PTYPE 0x7A00
+static volatile bool streamPaused;
+static volatile uint32_t pausedPingIntervalMs;
+
 // Initializes the control stream
 int initializeControlStream(void) {
+    streamPaused = false;
+    pausedPingIntervalMs = 0;
     stopping = false;
     PltCreateEvent(&idrFrameRequiredEvent);
     LbqInitializeLinkedBlockingQueue(&referenceFrameControlQueue, 20);
@@ -1615,7 +1622,17 @@ static void lossStatsThreadFunc(void* context) {
         BbPut32(&byteBuffer, 4); // Length of payload
         BbPut32(&byteBuffer, 0); // Timestamp?
 
+        uint64_t lastPingMs = 0;
         while (!PltIsThreadInterrupted(&lossStatsThread)) {
+            // Paused with a keepalive: no video to report on, and pings only every keepalive
+            if (streamPaused && pausedPingIntervalMs != 0) {
+                if (PltGetMillis() - lastPingMs < pausedPingIntervalMs) {
+                    PltSleepMsInterruptible(&lossStatsThread, PERIODIC_PING_INTERVAL_MS);
+                    continue;
+                }
+            }
+            lastPingMs = PltGetMillis();
+
             // For Sunshine servers, send the more detailed per-frame FEC messages
             if (IS_SUNSHINE()) {
                 PQUEUED_FRAME_FEC_STATUS queuedFrameStatus;
@@ -2303,6 +2320,29 @@ bool LiGetHdrMetadata(PSS_HDR_METADATA metadata) {
 
     *metadata = hdrMetadata;
     return true;
+}
+
+int LiSetStreamPaused(bool paused, uint16_t keepaliveSec) {
+    if (AresStreamPauseVersion < 1) {
+        return -2;
+    }
+
+    // version, state, keepalive (LE), reserved
+    uint8_t payload[8] = {1, paused ? 1 : 0, (uint8_t)(keepaliveSec & 0xFF), (uint8_t)(keepaliveSec >> 8), 0, 0, 0, 0};
+
+    // Resuming: ping as usual again before the host shortens its timeout
+    if (!paused) {
+        streamPaused = false;
+    }
+    if (!sendMessageAndForget(ARES_STREAM_PAUSE_PTYPE, sizeof(payload), payload,
+                              CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_RELIABLE, false)) {
+        return -1;
+    }
+    if (paused) {
+        pausedPingIntervalMs = (uint32_t)keepaliveSec * 1000;
+        streamPaused = true;
+    }
+    return 0;
 }
 
 // Send a server cmd request to the streaming machine

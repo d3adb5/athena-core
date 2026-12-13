@@ -1160,6 +1160,11 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
             SunshineFeatureFlags = 0;
         }
 
+        // Ares: the host stops video and audio while the client says it shows nothing (LiSetStreamPaused)
+        if (!parseSdpAttributeToUInt(response.payload, "x-ares-general.streamPause", &AresStreamPauseVersion)) {
+            AresStreamPauseVersion = 0;
+        }
+
         // Look for the Sunshine encryption flags in the SDP attributes
         if (!parseSdpAttributeToUInt(response.payload, "x-ss-general.encryptionSupported", &EncryptionFeaturesSupported)) {
             EncryptionFeaturesSupported = 0;

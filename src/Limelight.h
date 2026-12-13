@@ -1084,6 +1084,15 @@ void LiRequestIdrFrame(void);
 #define LI_FF_CONTROLLER_TOUCH_EVENTS 0x02 // LiSendControllerTouchEvent() supported
 uint32_t LiGetHostFeatureFlags(void);
 
+// Ares hosts can stop sending video and audio while the client shows nothing (in the background). This returns the
+// host's version of that protocol, 0 when the host lacks it. Valid after the connection is established.
+uint32_t LiGetHostStreamPauseVersion(void);
+
+// Pauses (true) or resumes (false) the host's video and audio. keepaliveSec > 0 also slows this client's periodic
+// pings to one per keepaliveSec while paused (the host then tolerates 3x that silence); 0 keeps them as they are.
+// Resuming makes the host send an IDR frame. Returns 0 on success, -1 if it couldn't be sent, -2 if the host lacks it.
+int LiSetStreamPaused(bool paused, uint16_t keepaliveSec);
+
 #ifdef __cplusplus
 }
 #endif

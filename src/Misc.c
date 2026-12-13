@@ -160,3 +160,7 @@ uint32_t LiGetHostFeatureFlags(void) {
     return SunshineFeatureFlags;
 }
 
+uint32_t LiGetHostStreamPauseVersion(void) {
+    return AresStreamPauseVersion;
+}
+
