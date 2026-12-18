@@ -1093,6 +1093,14 @@ uint32_t LiGetHostStreamPauseVersion(void);
 // Resuming makes the host send an IDR frame. Returns 0 on success, -1 if it couldn't be sent, -2 if the host lacks it.
 int LiSetStreamPaused(bool paused, uint16_t keepaliveSec);
 
+// Ares hosts say whether they hold the picture back (a blank one is streamed until a game's own window shows).
+// The low byte is the state the host last sent on this connection: 0 none yet (or a host without it),
+// LI_CURTAIN_HELD_BACK or LI_CURTAIN_SHOWN. Bits 8-23 are the seconds after which the host shows a held-back
+// picture whatever happens (0: no limit). A client's own launch screen can lift on LI_CURTAIN_SHOWN.
+#define LI_CURTAIN_HELD_BACK 1
+#define LI_CURTAIN_SHOWN     2
+uint32_t LiGetHostStreamCurtain(void);
+
 #ifdef __cplusplus
 }
 #endif

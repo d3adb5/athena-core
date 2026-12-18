@@ -335,10 +335,15 @@ static bool supportsIdrFrameRequest;
 static volatile bool streamPaused;
 static volatile uint32_t pausedPingIntervalMs;
 
+// Ares stream curtain (LiGetHostStreamCurtain): host to client; u8 version, u8 state, u16 LE time limit in seconds
+#define ARES_STREAM_CURTAIN_PTYPE 0x7A01
+static volatile uint32_t streamCurtain;
+
 // Initializes the control stream
 int initializeControlStream(void) {
     streamPaused = false;
     pausedPingIntervalMs = 0;
+    streamCurtain = 0;
     stopping = false;
     PltCreateEvent(&idrFrameRequiredEvent);
     LbqInitializeLinkedBlockingQueue(&referenceFrameControlQueue, 20);
@@ -1519,6 +1524,22 @@ static void controlReceiveThreadFunc(void* context) {
                 hdrEnabled = (enableByte != 0);
             }
 
+            // Ares: whether the host holds the picture back; read by the client when it wants to (no callback)
+            if (ctlHdr->type == ARES_STREAM_CURTAIN_PTYPE && packetLength >= (int)sizeof(*ctlHdr) + 4) {
+                BYTE_BUFFER bb;
+                uint8_t version, state;
+                uint16_t limitSec;
+
+                BbInitializeWrappedBuffer(&bb, (char*)ctlHdr, sizeof(*ctlHdr), packetLength - sizeof(*ctlHdr), BYTE_ORDER_LITTLE);
+                BbGet8(&bb, &version);
+                BbGet8(&bb, &state);
+                BbGet16(&bb, &limitSec);
+                if (version >= 1 && (state == LI_CURTAIN_HELD_BACK || state == LI_CURTAIN_SHOWN)) {
+                    streamCurtain = state | ((uint32_t)limitSec << 8);
+                    Limelog("Host %s the picture\n", state == LI_CURTAIN_SHOWN ? "shows" : "holds back");
+                }
+            }
+
             // Process client callbacks in a separate thread
             if (needsAsyncCallback(ctlHdr->type)) {
                 queueAsyncCallback(ctlHdr, packetLength);
@@ -2320,6 +2341,10 @@ bool LiGetHdrMetadata(PSS_HDR_METADATA metadata) {
 
     *metadata = hdrMetadata;
     return true;
+}
+
+uint32_t LiGetHostStreamCurtain(void) {
+    return streamCurtain;
 }
 
 int LiSetStreamPaused(bool paused, uint16_t keepaliveSec) {
