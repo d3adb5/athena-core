@@ -19,3 +19,6 @@ jobs:
       - run: bash tests/run-pyrowave.sh
         env:
           CC: ${{ matrix.compiler }}
+      - run: bash tests/run-hardening.sh
+        env:
+          CC: ${{ matrix.compiler }}
